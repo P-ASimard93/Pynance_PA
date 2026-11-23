@@ -103,7 +103,7 @@ class GovernmentView(ctk.CTkFrame):
                       command = self.boost_bank_value).pack(anchor = "w", padx = 12, pady = 4)
 
         self.president_action_status = ctk.CTkLabel(self.president_panel, 
-                                                    text = "", text_color = "848e9c")
+                                                    text = "", text_color = "#848e9c")
         self.president_action_status.pack(anchor = "w", padx = 12, pady = (4, 12))
 
         self.refresh()
