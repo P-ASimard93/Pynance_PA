@@ -205,6 +205,10 @@ class Engine:
             if not math.isfinite(amount) or amount <= 0 or amount > current_cash:
                 return False
 
+            player_state = self.government.players.get(username)
+            if player_state is None or player_state.get("is_president", False):
+                return False
+
             if not self.government.apply_bribe(username, amount):
                 return False
 
@@ -312,6 +316,7 @@ class Engine:
         self.database.setPath(f"cash:{username}", 0.0)
         player_state["political_influence"] = 0.0
         player_state["bribe_risk"] = 0.0
+        player_state["is_president"] = False
 
         self.government.save_state()
         self.sync_government_state()
@@ -321,8 +326,15 @@ class Engine:
         if self.hosting:
             self.iteration += 1
 
+            if self.iteration % self.government.election_interval == 0:
+                self.government.run_elections()
+                self.sync_government_state()
+
             if self.iteration % self.government.tax_interval == 0:
                 for player_id, player_state in self.government.players.items():
+                    if player_state.get("is_president", False):
+                        continue
+
                     cash_path = f"cash:{player_id}"
                     current_cash = self.database.getPath(cash_path)
 

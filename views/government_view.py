@@ -23,67 +23,81 @@ class GovernmentView(ctk.CTkFrame):
                      font = ("Arial", 24, "bold")).pack(anchor = "w", padx = 18, 
                                                         pady = (0,12))
 
-        self.country_label = ctk.CTkLabel(self, text = "", text_color = "#eaecef", 
+        self.tabs = ctk.CTkTabview(self)
+        self.tabs.grid(row = 1, column = 0, padx = 18, pady = 10, sticky = "nsew")
+        self.grid_rowconfigure(1, weight = 1)
+
+        self.tax_tab = self.tabs.add("Taxes / argent")
+        self.politics_tab = self.tabs.add("Corruption / politique")
+
+        self.risk_labels = []
+        self.risk_status_labels = []
+
+        self.country_label = ctk.CTkLabel( self.tax_tab, text = "", text_color = "#eaecef", 
                                           font = ("Arial", 16, "bold"))
-        self.country_label.grid(row = 1, column = 0, padx = 24, pady = 12, 
-                                sticky = "w")
+        self.country_label.pack(anchor = "w", padx = 16, pady = (12, 8))
 
-        self.grid_rowconfigure(3, weight = 1)
+        self.tax_havens_label = ctk.CTkLabel(self.tax_tab, text="", text_color="#848e9c", 
+                                             wraplength=900)
+        self.tax_havens_label.pack(anchor = "w", padx = 16, pady = 4)
 
-        self.bribe_panel = ctk.CTkFrame(self, fg_color = "#181a20", corner_radius = 8)
-        self.bribe_panel.grid(row = 2, column = 0, padx = 18, pady = 10, sticky = "ew")
-        self.bribe_panel.grid_columnconfigure(0, weight = 1)
+        self.offshore_balance_label = ctk.CTkLabel(self.tax_tab, text="Solde cachée : 0,00 $", 
+                                                   text_color="#eaecef")
+        self.offshore_balance_label.pack(anchor = "w", padx = 16, pady = 4)
 
-        self.influence_label = ctk.CTkLabel(self.bribe_panel, text = "Influence politique: 0 / 100", 
-                                            text_color = "#eaecef", font = ("Arial", 14, "bold"))
-        self.influence_label.pack(anchor = "w", padx = 16, pady = (12, 4))
+        self.offshore_entry = ctk.CTkEntry(self.tax_tab, placeholder_text="Montant à transférer")
+        self.offshore_entry.pack(fill = "x", padx = 16, pady = 8)
 
-        ctk.CTkLabel(self.bribe_panel, text = "Coût : 10 000 $ par point d'influence", 
-                     text_color = "#848e9c").pack(anchor = "w", padx = 16, pady = (0,8))
-
-        self.bribe_entry = ctk.CTkEntry(self.bribe_panel, placeholder_text = "Montant de pot-de-vin")
-        self.bribe_entry.pack(fill = "x", padx = 16, pady = (0, 8))
-
-        self.bribe_button = ctk.CTkButton(self.bribe_panel, text = "Payer un pot-de-vin", 
-                                          command = self.submit_bribe)
-        self.bribe_button.pack(anchor = "w", padx = 16, pady = (0, 8))
-
-        self.bribe_status = ctk.CTkLabel(self.bribe_panel, text = "", text_color = "#848e9c")
-        self.bribe_status.pack(anchor = "w", padx = 16, pady = (0, 12))
-
-        self.risk_label = ctk.CTkLabel(self.bribe_panel, text = "Risque de détection : 0 / 100", 
-                                       text_color = "#eaecef")
-        self.risk_label.pack(anchor = "w", padx = 16, pady = (0, 8))
-
-        self.cover_button = ctk.CTkButton(self.bribe_panel, text = "Couvrir mes traces - 100 000 $", 
-                                          command = self.cover_traces)
-        self.cover_button.pack(anchor = "w", padx = 16, pady = (0, 8))
-
-        self.tax_havens_label = ctk.CTkLabel(self.bribe_panel, text = "", 
-                                             text_color = "#848e9c", wraplength = 900)
-        self.tax_havens_label.pack(anchor = "w", padx = 16, pady = (8, 4))
-
-        self.offshore_balance_label = ctk.CTkLabel(self.bribe_panel, text = "Solde cachée : 0,00 $", 
-                                                        text_color = "#eaecef")
-        self.offshore_balance_label.pack(anchor = "w", padx = 16, pady = (0,4))
-
-        self.offshore_entry = ctk.CTkEntry(self.bribe_panel, placeholder_text = "Montant à transférer")
-        self.offshore_entry.pack(fill = "x", padx = 16, pady = (0, 8))
-
-        offshore_buttons = ctk.CTkFrame(self.bribe_panel, fg_color = "transparent")
-        offshore_buttons.pack(anchor = "w", padx = 16, pady = (0, 8))
+        offshore_buttons = ctk.CTkFrame(self.tax_tab, fg_color = "transparent")
+        offshore_buttons.pack(anchor = "w", padx = 16, pady = 4)
 
         ctk.CTkButton(offshore_buttons, text = "Déposer", command = lambda: self.transfer_offshore("deposit_offshore")).pack(side = "left", padx = (0, 8))
 
         ctk.CTkButton(offshore_buttons, text = "Retirer", command = lambda: self.transfer_offshore("withdraw_offshore")).pack(side = "left")
 
-        self.offshore_status = ctk.CTkLabel(self.bribe_panel, text = "", text_color = "#848e9c")
-        self.offshore_status.pack(anchor = "w", padx = 16, pady = (0, 12))
+        self.offshore_status = ctk.CTkLabel(self.tax_tab, text = "", text_color = "#848e9c")
+        self.offshore_status.pack(anchor = "w", padx = 16, pady = 4)
+
+        self.add_risk_section(self.tax_tab)
 
         self.figure, self.axis = plt.subplots(figsize = (8, 4), facecolor = "#181a20")
-        self.canvas = FigureCanvasTkAgg(self.figure, master = self)
-        self.canvas.get_tk_widget().grid(row = 3, column = 0, padx = 18, 
-                                         pady = (0, 18), sticky = "nsew")
+        self.canvas = FigureCanvasTkAgg(self.figure, master = self.tax_tab)
+        self.canvas.get_tk_widget().pack(fill = "both", expand = True, padx = 16, 
+                                         pady = (8,16))
+
+        self.influence_label = ctk.CTkLabel(
+            self.politics_tab, text = "", text_color = "#eaecef", font = ("Arial", 14, "bold"))
+        self.influence_label.pack(anchor = "w", padx = 16, pady = (12, 4))
+
+        self.election_label = ctk.CTkLabel(self.politics_tab, text = "", 
+                                           text_color = "#eaecef")
+        self.election_label.pack(anchor = "w", padx = 16, pady = 4)
+
+        self.add_risk_section(self.politics_tab)
+
+        self.non_president_panel = ctk.CTkFrame(self.politics_tab, fg_color = "#181a20", corner_radius = 8)
+        self.non_president_panel.pack(fill="x", padx=16, pady=8)
+
+        ctk.CTkLabel(self.non_president_panel, text = "Actions de corruption -- non-président", 
+                     text_color = "#eaecef", font = ("Arial", 14, "bold")).pack(anchor = "w", padx = 16, pady = (12, 4))
+
+        ctk.CTkLabel(self.non_president_panel, text = "Coût : 10 000$ par point d'influence", 
+                     text_color = "#848e9c").pack(anchor = "w", padx = 12, pady = 4)
+
+        self.bribe_entry = ctk.CTkEntry(self.non_president_panel, placeholder_text = "Montant de pot-de-vin")
+        self.bribe_entry.pack(fill = "x", padx = 12, pady = 4)
+
+        ctk.CTkButton(self.non_president_panel, text = "Payer un pot-de-vin", 
+                      command = self.submit_bribe).pack(anchor = "w", padx = 12, pady = 4)
+
+        self.bribe_status = ctk.CTkLabel(self.non_president_panel, text = "", 
+                                         text_color = "#848e9c")
+        self.bribe_status.pack(anchor = "w", padx = 12, pady = (4, 12))
+
+        self.president_panel = ctk.CTkFrame(self.politics_tab, fg_color = "#181a20", 
+                                            corner_radius = 8)
+        ctk.CTkLabel(self.president_panel, text = "Actions de corruption -- président", 
+                     text_color = "#eaecef").pack(anchor = "w", padx = 12, pady = 12)
 
         self.refresh()
 
@@ -114,7 +128,8 @@ class GovernmentView(ctk.CTkFrame):
         self.influence_label.configure(text = f"Influence politique : {influence:.1f} / 100")
 
         risk = player_state.get("bribe_risk", 0.0)
-        self.risk_label.configure(text = f"Risque de détection : {risk:.1f} / 100")
+        for label in self.risk_labels:
+            label.configure(text = f"Risque de détection: {risk:.1f} / 100")
 
         health = fiscal_health.get(country) if country else None
         history = fiscal_history.get(country, []) if country else []
@@ -151,6 +166,22 @@ class GovernmentView(ctk.CTkFrame):
 
         self.canvas.draw_idle()
 
+        for label in self.risk_labels:
+            label.configure(text = f"Risque de détection : {risk:.1f} / 100")
+
+        is_president = (player_state.get("is_president", False) if isinstance(player_state, dict) else False)
+
+        if is_president:
+            self.election_label.configure(text = f"Président de {country}")
+            self.non_president_panel.pack_forget()
+            self.president_panel.pack(fill = "x", padx = 16, pady = 8)
+        else:
+            interval = self.engine.government.election_interval
+            remaining = interval - (self.engine.iteration % interval)
+            self.election_label.configure(text = f"Pas président -- prochaine élection dans {remaining} ticks")
+            self.president_panel.pack_forget()
+            self.non_president_panel.pack(fill = "x", padx = 16, pady = 8)
+
     def submit_bribe(self):
         try:
             amount = float(self.bribe_entry.get())
@@ -179,12 +210,15 @@ class GovernmentView(ctk.CTkFrame):
         accepted = self.engine.request_bank_action("cover_traces")
 
         if not accepted:
-            self.bribe_status.configure(text = "Couverture refusée : vérifie ton solde et ton risque.")
+            message = "Couverture refusée : vérifie ton solde et ton risque."
         elif self.engine.hosting:
-            self.bribe_status.configure(text = "Traces couvertes.")
+            message = "Traces couvertes."
             self.refresh()
         else:
-            self.bribe_status.configure(text = "Demande envoyée à l'hôte.")
+            message = "Demande envoyée à l'hôte."
+
+        for label in self.risk_status_labels:
+            label.configure(text = message)
 
     def transfer_offshore(self, action):
         try:
@@ -208,3 +242,18 @@ class GovernmentView(ctk.CTkFrame):
             self.refresh()
         else:
             self.offshore_status.configure(text = "Demande envoyée à l'hôte")
+
+    def add_risk_section(self, parent):
+        panel = ctk.CTkFrame(parent, fg_color = "#181a20", corner_radius = 8)
+        panel.pack(fill = "x", padx = 16, pady = 8)
+
+        risk_label = ctk.CTkLabel(panel, text = "Risque de détection : 0/100", 
+                                  text_color = "#eaecef")
+        risk_label.pack(anchor = "w", padx = 12, pady = (8,4))
+        self.risk_labels.append(risk_label)
+
+        ctk.CTkButton(panel, text = "Couvrir mes traces -- 100 000$", command = self.cover_traces).pack(anchor = "w", padx = 12, pady = 4)
+
+        status_label = ctk.CTkLabel(panel, text = "", text_color = "#848e9c")
+        status_label.pack(anchor = "w", padx = 12, pady = (4, 8))
+        self.risk_status_labels.append(status_label)

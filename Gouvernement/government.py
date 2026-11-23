@@ -18,6 +18,7 @@ class Government:
     cover_traces_reduction = 10.0
     tax_haven_count = 5
     offshore_tax_rate = 0.075
+    election_interval = 600
 
     def __init__(self, reset_state = True):
         self.data_directory = Path(__file__).resolve().parent
@@ -67,7 +68,8 @@ class Government:
         self.players[player_id] = {"country": random.choice(available_countries),
                                    "offshore_cash": 0.0, 
                                    "political_influence": 0.0,
-                                   "bribe_risk": 0.0}
+                                   "bribe_risk": 0.0,
+                                   "is_president": False}
         self.save_state()
 
     def get_tax_rate(self,country):
@@ -96,7 +98,9 @@ class Government:
                 
             saved_havens = random.sample(available_havens, self.tax_haven_count)
                 
-        if ( not isinstance(saved_havens, list) or len(saved_havens) != self.tax_haven_count or any(country not in self.countries for country in saved_havens) or len(set(saved_havens)) != self.tax_haven_count):
+        if ( not isinstance(saved_havens, list) or len(saved_havens) != self.tax_haven_count 
+            or any(country not in self.countries for country in saved_havens) 
+            or len(set(saved_havens)) != self.tax_haven_count):
             raise ValueError("Liste de paradis fiscaux invalide.")
                 
         self.tax_haven_countries = saved_havens
@@ -122,12 +126,20 @@ class Government:
             player_state["bribe_risk"] = float(risk)
 
             offshore_cash = player_state.get("offshore_cash", 0.0)
-            if(isinstance(offshore_cash, bool) or not isinstance(offshore_cash, (int, float)) or not math.isfinite(offshore_cash) or offshore_cash < 0):
-                raise ValueError(f"Solde cachée invaliude pour {player_id!r}")
+            if(isinstance(offshore_cash, bool) or not isinstance(offshore_cash, (int, float)) 
+               or not math.isfinite(offshore_cash) or offshore_cash < 0):
+                raise ValueError(f"Solde cachée invalide pour {player_id!r}")
 
             player_state["offshore_cash"] = float(offshore_cash)
 
-            if(not isinstance(player_state, dict) or player_state.get("country") not in self.countries or player_state.get("country") in self.tax_haven_countries):
+            is_president = player_state.get("is_president", False)
+            if not isinstance(is_president, bool):
+                raise ValueError(f"Statut présidentiel invalide pour {player_id!r}")
+
+            player_state["is_president"] = is_president
+
+            if(not isinstance(player_state, dict) or player_state.get("country") 
+               not in self.countries or player_state.get("country") in self.tax_haven_countries):
                 raise ValueError(f"Pays invalide dans l'état gouvernemental pour {player_id!r}")
                 
         saved_health = state.get("fiscal_health", {})
@@ -286,3 +298,33 @@ class Government:
         player_state["bribe_risk"] = max(0.0, risk - self.cover_traces_reduction)
         self.save_state()
         return True
+
+    def run_elections(self):
+        for player_state in self.players.values():
+            player_state["is_president"] = False
+
+        players_by_country = {}
+        for player_id, player_state in self.players.items():
+            country = player_state["country"]
+            players_by_country.setdefault(country, []).append((player_id, player_state))
+
+        winners = {}
+
+        for country, candidates in players_by_country.items():
+            highest_influence = max(player_state["political_influence"] 
+                                    for _, player_state in candidates)
+
+            if highest_influence <= 50:
+                continue
+
+            finalists = [(player_id, player_state) for player_id, player_state 
+                         in candidates if player_state["political_influence"] == highest_influence]
+
+            winner_id, winner_state = random.choice(finalists)
+
+            if random.random() < highest_influence / 100:
+                winner_state["is_president"] = True
+                winners[country] = winner_id
+
+        self.save_state()
+        return winners
