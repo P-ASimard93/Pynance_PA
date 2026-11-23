@@ -270,7 +270,7 @@ class GovernmentView(ctk.CTkFrame):
 
         if not accepted:
             self.president_action_status.configure(text = "Action refusée : il faut être président et avoir 35 points d'influence.")
-        elif self.engone.hosting:
+        elif self.engine.hosting:
             self.president_action_status.configure(text = "La valeur de la banque a augmenté de 10%.")
             self.refresh()
         else:

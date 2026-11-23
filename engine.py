@@ -149,7 +149,8 @@ class Engine:
                                               "bribe", 
                                               "cover_traces",
                                               "deposit_offshore",
-                                              "withdraw_offshore"):
+                                              "withdraw_offshore",
+                                              "presidential_bank_boost"):
             return False
 
         self.bank.add_player(username)
@@ -261,6 +262,31 @@ class Engine:
 
             self.government.save_state()
             self.sync_government_state()
+            return True
+
+        elif action == "presidential_bank_boost":
+            player_state = self.government.players.get(username)
+            if player_state is None or not player_state.get("is_president", False):
+                return False
+
+            influence = player_state.get("political_influence")
+            risk = player_state.get("bribe_risk")
+
+            if (isinstance(influence, bool) or not isinstance(influence, (int, float)) 
+                or not math.isfinite(influence) or influence < self.government.presidential_bank_boost_influence_cost):
+                return False
+
+            if (isinstance(risk, bool) or not isinstance(risk, (int, float)) 
+                or not math.isfinite(risk) or not 0 <= risk <= 100):
+                return False
+
+            self.bank.apply_stock_boost(self.government.presidential_bank_boost_rate)
+            player_state["political_influence"] = influence - self.government.presidential_bank_boost_influence_cost
+            player_state["bribe_risk"] = min(100.0, risk + self.government.presidential_bank_boost_risk)
+
+            self.government.save_state()
+            self.sync_government_state()
+            self.sync_bank_state()
             return True
 
         self.sync_bank_state()
