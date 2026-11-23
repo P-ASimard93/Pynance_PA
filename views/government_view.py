@@ -97,7 +97,14 @@ class GovernmentView(ctk.CTkFrame):
         self.president_panel = ctk.CTkFrame(self.politics_tab, fg_color = "#181a20", 
                                             corner_radius = 8)
         ctk.CTkLabel(self.president_panel, text = "Actions de corruption -- président", 
-                     text_color = "#eaecef").pack(anchor = "w", padx = 12, pady = 12)
+                     text_color = "#eaecef").pack(anchor = "w", padx = 12, pady = (12, 4))
+
+        ctk.CTkButton(self.president_panel, text = "Faire grimper la valeur de la banque de 10% -- 35 influence", 
+                      command = self.boost_bank_value).pack(anchor = "w", padx = 12, pady = 4)
+
+        self.president_action_status = ctk.CTkLabel(self.president_panel, 
+                                                    text = "", text_color = "848e9c")
+        self.president_action_status.pack(anchor = "w", padx = 12, pady = (4, 12))
 
         self.refresh()
 
@@ -257,3 +264,14 @@ class GovernmentView(ctk.CTkFrame):
         status_label = ctk.CTkLabel(panel, text = "", text_color = "#848e9c")
         status_label.pack(anchor = "w", padx = 12, pady = (4, 8))
         self.risk_status_labels.append(status_label)
+
+    def boost_bank_value(self):
+        accepted = self.engine.request_bank_action("presidential_bank_boost")
+
+        if not accepted:
+            self.president_action_status.configure(text = "Action refusée : il faut être président et avoir 35 points d'influence.")
+        elif self.engone.hosting:
+            self.president_action_status.configure(text = "La valeur de la banque a augmenté de 10%.")
+            self.refresh()
+        else:
+            self.president_action_status.configure(text = "Demande envoyée à l'hôte.")

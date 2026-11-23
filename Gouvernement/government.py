@@ -19,6 +19,9 @@ class Government:
     tax_haven_count = 5
     offshore_tax_rate = 0.075
     election_interval = 600
+    presidential_bank_boost_influence_cost = 35.0
+    presidential_bank_boost_rate = 0.10
+    presidential_bank_boost_risk = 5.0
 
     def __init__(self, reset_state = True):
         self.data_directory = Path(__file__).resolve().parent

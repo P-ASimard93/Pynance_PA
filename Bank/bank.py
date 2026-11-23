@@ -223,3 +223,16 @@ class Bank:
         self.update_vip_status(player_id)
 
         return paid_amount
+
+    def apply_stock_boost(self, increase_rate):
+        if (isinstance(increase_rate, bool) or not isinstance(increase_rate, (int, float)) 
+            or not math.isfinite(increase_rate) or increase_rate <= 0):
+            raise ValueError(f"Taux de hausse invalide : {increase_rate!r}")
+
+        previous_value = self.stock_value
+        self.stock_value *= 1 + increase_rate
+        self.stock_change_percent = ((self.stock_value - previous_value) / previous_value) * 100
+
+        self.stock_history.append(self.stock_value)
+        if len(self.stock_history) > 240:
+            self.stock_history.pop(0)
