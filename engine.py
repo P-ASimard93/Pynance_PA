@@ -359,6 +359,8 @@ class Engine:
         player_state["political_influence"] = 0.0
         player_state["bribe_risk"] = 0.0
         player_state["is_president"] = False
+        player_state["offshore_accounts"] = {}
+        player_state["offshore_deposit_counts"] = {}
 
         self.government.save_state()
         self.sync_government_state()
