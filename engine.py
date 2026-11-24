@@ -210,7 +210,7 @@ class Engine:
             if bribe_cost > current_cash:
                 return False
 
-            if not self.government.apply_bribe(username, amount):
+            if not self.government.apply_bribe(username, bribe_cost):
                 return False
 
             self.database.setPath(cash_path, current_cash - bribe_cost)
