@@ -41,6 +41,9 @@ class GovernmentView(ctk.CTkFrame):
                                              wraplength=900)
         self.tax_havens_label.pack(anchor = "w", padx = 16, pady = 4)
 
+        self.offshore_country_menu = ctk.CTkComboBox(self.tax_tab, values = self.engine.government.tax_haven_countries)
+        self.offshore_country_menu.pack(anchor = "w", padx = 16, pady = 4)
+
         self.offshore_balance_label = ctk.CTkLabel(self.tax_tab, text="Solde cachée : 0,00 $", 
                                                    text_color="#eaecef")
         self.offshore_balance_label.pack(anchor = "w", padx = 16, pady = 4)
@@ -84,7 +87,7 @@ class GovernmentView(ctk.CTkFrame):
         ctk.CTkLabel(self.non_president_panel, text = "Coût : 10 000$ par point d'influence", 
                      text_color = "#848e9c").pack(anchor = "w", padx = 12, pady = 4)
 
-        self.bribe_entry = ctk.CTkEntry(self.non_president_panel, placeholder_text = "Montant de pot-de-vin")
+        self.bribe_entry = ctk.CTkEntry(self.non_president_panel, placeholder_text = "Nombre de pots-de-vin")
         self.bribe_entry.pack(fill = "x", padx = 12, pady = 4)
 
         ctk.CTkButton(self.non_president_panel, text = "Payer un pot-de-vin", 
@@ -125,11 +128,19 @@ class GovernmentView(ctk.CTkFrame):
         if not isinstance(tax_havens, list):
             tax_havens = []
 
+        self.offshore_country_menu.configure(values = tax_havens)
+
+        selected_country = self.offshore_country_menu.get()
+        if selected_country not in tax_havens:
+            self.offshore_country_menu.set(tax_havens[0] if tax_havens else "")
+
         tax_rate = self.engine.government.offshore_tax_rate
         self.tax_havens_label.configure( text = f"Paradis fiscaux ({tax_rate:.1%} par prélèvement) : {', '.join(tax_havens)}")
 
-        offshore_cash = player_state.get("offshore_cash", 0.0)
-        self.offshore_balance_label.configure(text = f"Solde cachée : {offshore_cash:,.2f} $")
+        selected_country = self.offshore_country_menu.get()
+        accounts = player_state.get("offshore_accounts", {})
+        balance = accounts.get(selected_country, 0.0)
+        self.offshore_balance_label.configure(text = f"Solde cachée -- {selected_country} : {balance:,.2f}")
 
         influence = player_state.get("political_influence", 0.0)
         self.influence_label.configure(text = f"Influence politique : {influence:.1f} / 100")
@@ -191,16 +202,16 @@ class GovernmentView(ctk.CTkFrame):
 
     def submit_bribe(self):
         try:
-            amount = float(self.bribe_entry.get())
+            count = int(self.bribe_entry.get())
         except ValueError:
-            self.bribe_status.configure(text = "Entre un montant valide.")
+            self.bribe_status.configure(text = "Entre un nombre entier de pots-de-vin.")
             return
 
-        if not math.isfinite(amount) or amount <= 0:
-            self.bribe_status.configure(text = "Le montant doit être positif.")
+        if count <= 0:
+            self.bribe_status.configure(text = "Le nombre de pots-de-vin doit être positif.")
             return
 
-        accepted = self.engine.request_bank_action("bribe", amount)
+        accepted = self.engine.request_bank_action("bribe", count)
 
         if not accepted:
             self.bribe_status.configure(text = "Demande refusée: vérifie ton solde et ton plafond d'influence")
@@ -238,7 +249,12 @@ class GovernmentView(ctk.CTkFrame):
             self.offshore_status.configure(text = "Le montant doit être positif.")
             return
 
-        accepted = self.engine.request_bank_action(action, amount)
+        country = self.offshore_country_menu.get()
+        if not country:
+            self.offshore_status.configure(text = "Sélectionne un paradis fiscal.")
+            return
+
+        accepted = self.engine.request_bank_action(action, {"country": country, "amount": amount})
 
         if not accepted:
             self.offshore_status.configure(text = "Transfert refusé : vérifie ton solde.")

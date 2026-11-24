@@ -199,21 +199,21 @@ class Engine:
             self.database.setPath(cash_path, current_cash - paid_amount)
 
         elif action == "bribe":
-            if isinstance(amount, bool) or not isinstance(amount, (int, float)):
-                return False
-
-            amount = float(amount)
-            if not math.isfinite(amount) or amount <= 0 or amount > current_cash:
+            if isinstance(amount, bool) or not isinstance(amount, (int)) or amount <= 0:
                 return False
 
             player_state = self.government.players.get(username)
             if player_state is None or player_state.get("is_president", False):
                 return False
 
+            bribe_cost = amount * self.government.bribe_cost_per_influence
+            if bribe_cost > current_cash:
+                return False
+
             if not self.government.apply_bribe(username, amount):
                 return False
 
-            self.database.setPath(cash_path, current_cash - amount)
+            self.database.setPath(cash_path, current_cash - bribe_cost)
             self.sync_government_state()
             return True
 
@@ -231,34 +231,50 @@ class Engine:
             return True
 
         elif action in  ("deposit_offshore", "withdraw_offshore"):
-            if isinstance(amount,bool) or not isinstance(amount, (int, float)):
+            if  not isinstance(amount, dict):
                 return False
 
-            amount = float(amount)
-            if not math.isfinite(amount) or amount <= 0:
+            country = amount.get("country")
+            transfer_amount = amount.get("amount")
+
+            if country not in self.government.tax_haven_countries:
                 return False
 
+            if (isinstance(transfer_amount, bool) or not isinstance(transfer_amount, (int, float)) 
+                or not math.isfinite(transfer_amount) or transfer_amount <= 0):
+                return False
+
+            transfer_amount = float(transfer_amount)
             player_state = self.government.players.get(username)
             if player_state is None:
                 return False
 
-            offshore_cash = player_state.get("offshore_cash", 0.0)
-            if (isinstance(offshore_cash, bool) or not isinstance(offshore_cash, (int, float)) 
-                or not math.isfinite(offshore_cash) or offshore_cash < 0):
-                return False
+            accounts = player_state["offshore_accounts"]
+            deposit_counts = player_state["offshore_deposit_counts"]
+            balance = accounts.get(country, 0.0)
 
             if action == "deposit_offshore":
-                if amount > current_cash:
+                if transfer_amount > current_cash:
                     return False
 
-                self.database.setPath(cash_path, current_cash - amount)
-                player_state["offshore_cash"] = offshore_cash + amount
+                next_count = deposit_counts.get(country, 0) + 1
+                risk = player_state.get("bribe_risk", 0.0)
+
+                if (isinstance(risk, bool) or not isinstance(risk, (int, float)) 
+                    or not math.isfinite(risk) or not 0 <= risk <= 100):
+                    return False
+
+                accounts[country] = balance + transfer_amount
+                deposit_counts[country] = next_count
+                player_state["bribe_risk"] = min(100.0, risk + next_count)
+                self.database.setPath(cash_path, current_cash - transfer_amount)
+
             else:
-                if amount > offshore_cash:
+                if transfer_amount > balance:
                     return False
 
-                self.database.setPath(cash_path, current_cash + amount)
-                player_state["offshore_cash"] = offshore_cash - amount
+                accounts[country] = balance - transfer_amount
+                self.database.setPath(cash_path, current_cash + transfer_amount)
 
             self.government.save_state()
             self.sync_government_state()
@@ -374,13 +390,10 @@ class Engine:
 
                     self.database.setPath(cash_path, current_cash - tax_amount)
 
-                    offshore_cash = player_state.get("offshore_cash", 0.0)
-                    if (isinstance(offshore_cash, bool) or not isinstance(offshore_cash, (int, float)) 
-                        or not math.isfinite(offshore_cash) or offshore_cash < 0):
-                        raise ValueError(f"Solde cachée invalide pour {player_id!r}")
-
-                    offshore_tax = offshore_cash * self.government.offshore_tax_rate
-                    player_state["offshore_cash"] = offshore_cash - offshore_tax
+                    accounts = player_state.get("offshore_accounts", {})
+                    for country, balance in accounts.items():
+                        tax = balance * self.government.offshore_tax_rate
+                        accounts[country] = balance - tax
                     
             if self.iteration % self.bank.mandatory_payment_interval == 0:
                 for player_id in list(self.bank.player_loans):
@@ -428,6 +441,9 @@ class Engine:
                     self.government.random_fiscal_drift()
                     self.sync_government_state()
 
+                self.sync_government_state()
+
+            if self.iteration % self.government.risk_check_interval == 0:
                 caught_players = self.government.advance_bribe_risk()
 
                 for player_id in caught_players:

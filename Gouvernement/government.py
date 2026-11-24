@@ -22,6 +22,7 @@ class Government:
     presidential_bank_boost_influence_cost = 35.0
     presidential_bank_boost_rate = 0.10
     presidential_bank_boost_risk = 5.0
+    risk_check_interval = 20
 
     def __init__(self, reset_state = True):
         self.data_directory = Path(__file__).resolve().parent
@@ -69,7 +70,8 @@ class Government:
         available_countries = [country for country in self.countries if country not in self.tax_haven_countries]
 
         self.players[player_id] = {"country": random.choice(available_countries),
-                                   "offshore_cash": 0.0, 
+                                   "offshore_accounts": {},
+                                   "offshore_deposit_counts": {}, 
                                    "political_influence": 0.0,
                                    "bribe_risk": 0.0,
                                    "is_president": False}
@@ -128,12 +130,31 @@ class Government:
 
             player_state["bribe_risk"] = float(risk)
 
-            offshore_cash = player_state.get("offshore_cash", 0.0)
-            if(isinstance(offshore_cash, bool) or not isinstance(offshore_cash, (int, float)) 
-               or not math.isfinite(offshore_cash) or offshore_cash < 0):
-                raise ValueError(f"Solde cachée invalide pour {player_id!r}")
+            accounts = player_state.get("offshore_accounts")
+            if accounts is None:
+                old_cash = player_state.get("offshore_cash", 0.0)
+                if (isinstance(old_cash, bool) or not isinstance(old_cash, (int, float)) 
+                    or not math.isfinite(old_cash) or old_cash < 0):
+                    raise ValueError(f"Solde cachée invalide pour {player_id!r}")
 
-            player_state["offshore_cash"] = float(offshore_cash)
+                accounts = ({self.tax_havens_countries[0]: float(old_cash)} if old_cash > 0 else {})
+
+            if (not isinstance(accounts, dict) or any(country not in self.tax_haven_countries for country in accounts)):
+                raise ValueError(f"Comptes cachés invalides pour {player_id!r}")
+
+            for country, balance in accounts.items():
+                if(isinstance(balance, bool) or not isinstance(balance, (int, float)) or not math.isfinite(balance) or balance < 0):
+                    raise ValueError(f"Solde cachée invalide pour {player_id!r}")
+                accounts[country] = float(balance)
+
+            player_state["offshore_accounts"] = accounts
+
+            deposit_counts = player_state.get("offshore_deposit_counts", {})
+            if (not isinstance(deposit_counts, dict) or any(country not in self.tax_haven_countries for country in deposit_counts) 
+                or any (isinstance(count, bool) or not isinstance(count, int) or count < 0 for count in deposit_counts.values())):
+                raise ValueError(f"Historique de dépôts cach.s invalide pour {player_id!r}")
+
+            player_state["offshore_deposit_counts"] = deposit_counts
 
             is_president = player_state.get("is_president", False)
             if not isinstance(is_president, bool):
