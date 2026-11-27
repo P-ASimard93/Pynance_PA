@@ -151,7 +151,8 @@ class Engine:
                                               "cover_traces",
                                               "deposit_offshore",
                                               "withdraw_offshore",
-                                              "presidential_bank_boost"):
+                                              "presidential_bank_boost",
+                                              "bribe_credit"):
             return False
 
         self.bank.add_player(username)
@@ -295,6 +296,31 @@ class Engine:
             self.bank.apply_stock_boost(self.government.presidential_bank_boost_rate)
             player_state["political_influence"] = influence - self.government.presidential_bank_boost_influence_cost
 
+            self.government.save_state()
+            self.sync_government_state()
+            self.sync_bank_state()
+            return True
+
+        elif action == "bribe_credit":
+
+            player_state = self.government.players.get(username)
+            if player_state is None or player_state.get("is_president", False):
+                return False
+
+            cost = self.government.credit_bribe_cost
+            if current_cash < cost:
+                return False
+
+            bank_state = self.bank.get_player_state(username)
+            if bank_state["credit_score"] >= 100:
+                return False
+
+            if not self.government.adjust_risk(username, self.government.credit_bribe_risk):
+                return False
+
+            bank_state["credit_score"] = min(100, bank_state["credit_score"] + self.government.credit_bribe_gain)
+            self.bank.update_vip_status(username)
+            self.database.setPath(cash_path, current_cash - cost)
             self.government.save_state()
             self.sync_government_state()
             self.sync_bank_state()

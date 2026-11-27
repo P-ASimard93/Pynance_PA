@@ -108,6 +108,9 @@ class GovernmentView(ctk.CTkFrame):
         ctk.CTkButton(self.non_president_panel, text = "Payer un pot-de-vin", 
                       command = self.submit_bribe).pack(anchor = "w", padx = 12, pady = 4)
 
+        ctk.CTkButton(self.non_president_panel, text = "Soudoyer le stagiaire du crédit (+15 crédit) -- 25 000$", 
+                      command = self.submit_credit_bribe).pack(anchor = "w", padx = 12, pady = 4)
+
         self.bribe_status = ctk.CTkLabel(self.non_president_panel, text = "", 
                                          text_color = "#848e9c")
         self.bribe_status.pack(anchor = "w", padx = 12, pady = (4, 12))
@@ -258,6 +261,19 @@ class GovernmentView(ctk.CTkFrame):
             self. refresh()
         else:
             self.bribe_status.configure(text = "Demande envoyée à l'hôte.")
+
+    def submit_credit_bribe(self):
+        accepted = self.engine.request_bank_action("bribe_credit")
+
+        if not accepted:
+            self.bribe_status.configure(text = "Demande refusée: vérifie ton solde (doit être plus grand que 25 000$) et que ta cote de crédit est en dessous de 100.")
+            return
+
+        if self.engine.hosting:
+            self.bribe_status.configure(text = "Le stagiaire a 'accidentellement' changé ton dossier (+15 cote de crédit)")
+            self.refresh()
+        else:
+            self.bribe_status.configure(text = "Demande envoyée à l'hôte")
 
     def cover_traces(self):
         accepted = self.engine.request_bank_action("cover_traces")

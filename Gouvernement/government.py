@@ -23,6 +23,9 @@ class Government:
     presidential_bank_boost_rate = 0.10
     presidential_bank_boost_risk = 5.0
     risk_check_interval = 20
+    credit_bribe_cost = 25000.0
+    credit_bribe_gain = 15
+    credit_bribe_risk = 8.0
 
     def __init__(self, reset_state = True):
         self.data_directory = Path(__file__).resolve().parent
