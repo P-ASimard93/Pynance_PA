@@ -45,7 +45,8 @@ class Engine:
         self.hosting = True
         self.government = Government(reset_state = True)
         for player_id in self.database.get("playerlist") or [self.username]:
-            self.government.add_player(player_id)
+            self.government.add_player(player_id, save = False)
+        self.government.save_state()
         self.sync_government_state()
         self.market = Market(self.config["num_stocks"])
         self.eventer = random_eventer(chaos=self.config["chaos"], market=self.market, 
@@ -199,7 +200,7 @@ class Engine:
             self.database.setPath(cash_path, current_cash - paid_amount)
 
         elif action == "bribe":
-            if isinstance(amount, bool) or not isinstance(amount, (int)) or amount <= 0:
+            if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
                 return False
 
             player_state = self.government.players.get(username)
@@ -223,7 +224,7 @@ class Engine:
             if current_cash < cost:
                 return False
 
-            if not self.government.cover_bribe_traces(username):
+            if not self.government.cover_traces(username):
              return False
 
             self.database.setPath(cash_path, current_cash - cost)
@@ -237,7 +238,7 @@ class Engine:
             country = amount.get("country")
             transfer_amount = amount.get("amount")
 
-            if country not in self.government.tax_haven_countries:
+            if country not in self.government.tax_haven_set:
                 return False
 
             if (isinstance(transfer_amount, bool) or not isinstance(transfer_amount, (int, float)) 
@@ -258,15 +259,12 @@ class Engine:
                     return False
 
                 next_count = deposit_counts.get(country, 0) + 1
-                risk = player_state.get("bribe_risk", 0.0)
 
-                if (isinstance(risk, bool) or not isinstance(risk, (int, float)) 
-                    or not math.isfinite(risk) or not 0 <= risk <= 100):
+                if not self.government.adjust_risk(username, next_count):
                     return False
 
                 accounts[country] = balance + transfer_amount
                 deposit_counts[country] = next_count
-                player_state["bribe_risk"] = min(100.0, risk + next_count)
                 self.database.setPath(cash_path, current_cash - transfer_amount)
 
             else:
@@ -286,19 +284,16 @@ class Engine:
                 return False
 
             influence = player_state.get("political_influence")
-            risk = player_state.get("bribe_risk")
 
             if (isinstance(influence, bool) or not isinstance(influence, (int, float)) 
                 or not math.isfinite(influence) or influence < self.government.presidential_bank_boost_influence_cost):
                 return False
 
-            if (isinstance(risk, bool) or not isinstance(risk, (int, float)) 
-                or not math.isfinite(risk) or not 0 <= risk <= 100):
+            if not self.government.adjust_risk(username, self.government.presidential_bank_boost_risk):
                 return False
 
             self.bank.apply_stock_boost(self.government.presidential_bank_boost_rate)
             player_state["political_influence"] = influence - self.government.presidential_bank_boost_influence_cost
-            player_state["bribe_risk"] = min(100.0, risk + self.government.presidential_bank_boost_risk)
 
             self.government.save_state()
             self.sync_government_state()
@@ -338,9 +333,15 @@ class Engine:
             self.database.set("messages", messages)
 
     def sync_government_state(self):
+        active_countries = {player_state["country"] for player_state in self.government.players.values() 
+                            if isinstance(player_state, dict) and player_state.get("country")}
         self.database.set("government_state", {"players": self.government.players, 
-                                               "fiscal_health": self.government.fiscal_health,
-                                               "fiscal_history": self.government.fiscal_history,
+                                               "fiscal_health": {country: self.government.fiscal_health[country] 
+                                                                 for country in active_countries 
+                                                                 if country in self.government.fiscal_health},
+                                               "fiscal_history": {country: list(self.government.fiscal_history[country]) 
+                                                                  for country in active_countries 
+                                                                  if country in self.government.fiscal_history},
                                                "tax_haven_countries": self.government.tax_haven_countries})
 
     def apply_corruption_penalty(self,username):
@@ -349,30 +350,37 @@ class Engine:
             return False
 
         portfolios = dict(self.database.get("portfolios") or {})
-        positions = dict(portfolios.get(username, {}))
+        positions = portfolios.pop(username, None)
 
-        for ticker, quantity in positions.items():
-            if quantity > 0 and not self.sell(username, ticker, quantity):
-                raise RuntimeError(f"Impossible de saisir {quantity} actions de {ticker} pour {username!r}")
+        if positions:
+            for ticker, quantity in positions.items():
+                if quantity <= 0:
+                    continue
+
+                current_stock = self.market.get_stock_by_ticker(ticker)
+
+                if current_stock is None:
+                    raise RuntimeError(f"Impossible de saisir {quantity} actions de {ticker} pour {username!r}")
+
+                current_stock.sell(quantity)
+            self.database.set("portfolios", portfolios)
 
         self.database.setPath(f"cash:{username}", 0.0)
         player_state["political_influence"] = 0.0
-        player_state["bribe_risk"] = 0.0
+        player_state["risk"] = 0.0
         player_state["is_president"] = False
         player_state["offshore_accounts"] = {}
         player_state["offshore_deposit_counts"] = {}
-
-        self.government.save_state()
-        self.sync_government_state()
         return True
 
     def tick(self):
         if self.hosting:
             self.iteration += 1
+            government_changed = False
 
             if self.iteration % self.government.election_interval == 0:
                 self.government.run_elections()
-                self.sync_government_state()
+                government_changed = True
 
             if self.iteration % self.government.tax_interval == 0:
                 for player_id, player_state in self.government.players.items():
@@ -389,13 +397,15 @@ class Engine:
                     country = player_state["country"]
                     tax_rate = self.government.get_tax_rate(country)
                     tax_amount = current_cash * tax_rate
-
-                    self.database.setPath(cash_path, current_cash - tax_amount)
+                    if tax_amount > 0:
+                        self.database.setPath(cash_path, current_cash - tax_amount)
 
                     accounts = player_state.get("offshore_accounts", {})
+                    offshore_rate = self.government.offshore_tax_rate
                     for country, balance in accounts.items():
-                        tax = balance * self.government.offshore_tax_rate
-                        accounts[country] = balance - tax
+                        if balance > 0:
+                            accounts[country] = balance * (1.0 - offshore_rate)
+                            government_changed = True
                     
             if self.iteration % self.bank.mandatory_payment_interval == 0:
                 for player_id in list(self.bank.player_loans):
@@ -418,16 +428,7 @@ class Engine:
                             self.database.setPath(cash_path, current_cash + dividend)
                             state["last_divident"] = dividend
                             state["last_dividend_iteration"] = self.iteration
-                
-
-            self.database.set("bank_state", {
-                "stock_value": self.bank.stock_value,
-                "stock_change_percent": self.bank.stock_change_percent,
-                "stock_history": self.bank.stock_history,
-                "player_loans": self.bank.player_loans
-                })
-
-            bank_state = self.database.get("bank_state")
+                self.sync_bank_state()
 
             event_check_interval = 10
 
@@ -438,19 +439,22 @@ class Engine:
             if self.iteration % event_check_interval == 0:
                 if played_event and played_event.get("scope") == "global":
                     self.government.apply_global_event_impact(played_event)
-                    self.sync_government_state()
                 else:
                     self.government.random_fiscal_drift()
-                    self.sync_government_state()
 
-                self.sync_government_state()
+                government_changed = True
 
             if self.iteration % self.government.risk_check_interval == 0:
-                caught_players = self.government.advance_bribe_risk()
+                if any(player_state.get("risk", 0.0) > 0 for player_state in self.government.players.values()):
+                    caught_players = self.government.advance_risk()
 
-                for player_id in caught_players:
-                    self.apply_corruption_penalty(player_id)
+                    for player_id in caught_players:
+                        self.apply_corruption_penalty(player_id)
 
+                    government_changed = True
+
+            if government_changed:
+                self.government.save_state()
                 self.sync_government_state()
 
             if self.eventer.event_list:

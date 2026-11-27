@@ -13,7 +13,7 @@ class Government:
     bribe_cost_per_influence = 10000.0
     max_political_influence = 100.0
     bribe_risk_per_10k = 5.0
-    bribe_risk_growth_per_check = 0.1
+    risk_growth_per_check = 0.1
     cover_traces_cost = 100000.0
     cover_traces_reduction = 10.0
     tax_haven_count = 5
@@ -44,6 +44,9 @@ class Government:
 
             self.tax_haven_countries = random.sample(self.countries, self.tax_haven_count)
 
+            self.country_set = set(self.countries)
+            self.tax_haven_set = set(self.tax_haven_countries)
+
             self.fiscal_health = {country: self.initial_fiscal_health for country 
                                   in self.countries}
 
@@ -63,19 +66,20 @@ class Government:
             if not reset_state and self.state_file.exists():
                 self.load_state()
 
-    def add_player(self, player_id):
+    def add_player(self, player_id, save = True):
         if player_id in self.players:
             return
 
-        available_countries = [country for country in self.countries if country not in self.tax_haven_countries]
+        available_countries = [country for country in self.country_set if country not in self.tax_haven_set]
 
         self.players[player_id] = {"country": random.choice(available_countries),
                                    "offshore_accounts": {},
                                    "offshore_deposit_counts": {}, 
                                    "political_influence": 0.0,
-                                   "bribe_risk": 0.0,
+                                   "risk": 0.0,
                                    "is_president": False}
-        self.save_state()
+        if save:
+            self.save_state()
 
     def get_tax_rate(self,country):
         if country not in self.fiscal_health:
@@ -96,22 +100,23 @@ class Government:
                 
         if saved_havens is None:
             occupied_countries = {player.get("country") for player in state["players"].values() 
-                                if isinstance(player,dict) and player.get("country") in self.countries}
-            available_havens = [country for country in self.countries if country not in occupied_countries]
+                                if isinstance(player,dict) and player.get("country") in self.country_set}
+            available_havens = [country for country in self.country_set if country not in occupied_countries]
             if len(available_havens) < self.tax_haven_count:
                 raise ValueError("Impossible de choisir les paradis fiscaux")
                 
             saved_havens = random.sample(available_havens, self.tax_haven_count)
                 
         if ( not isinstance(saved_havens, list) or len(saved_havens) != self.tax_haven_count 
-            or any(country not in self.countries for country in saved_havens) 
+            or any(country not in self.country_set for country in saved_havens) 
             or len(set(saved_havens)) != self.tax_haven_count):
             raise ValueError("Liste de paradis fiscaux invalide.")
                 
         self.tax_haven_countries = saved_havens
+        self.tax_haven_set = set(self.tax_haven_countries)
 
         for player_id, player_state in state["players"].items():   
-            if (not isinstance(player_state, dict) or player_state.get("country") not in self.countries):
+            if (not isinstance(player_state, dict) or player_state.get("country") not in self.country_set):
                 raise ValueError(f"Pays invalide dans l'état gouvernemental pour {player_id!r}")
 
             influence = player_state.get("political_influence", 0.0)
@@ -122,13 +127,13 @@ class Government:
 
             player_state["political_influence"] = float(influence)
 
-            risk = player_state.get("bribe_risk", 0.0)
+            risk = player_state.get("risk", 0.0)
 
             if (isinstance(risk,bool) or not isinstance(risk, (int, float)) 
                 or not math.isfinite(risk) or not 0 <= risk <= 100):
                 raise ValueError(f"Risque de corruption invalide pour {player_id!r}")
 
-            player_state["bribe_risk"] = float(risk)
+            player_state["risk"] = float(risk)
 
             accounts = player_state.get("offshore_accounts")
             if accounts is None:
@@ -137,9 +142,9 @@ class Government:
                     or not math.isfinite(old_cash) or old_cash < 0):
                     raise ValueError(f"Solde cachée invalide pour {player_id!r}")
 
-                accounts = ({self.tax_havens_countries[0]: float(old_cash)} if old_cash > 0 else {})
+                accounts = ({self.tax_haven_countries[0]: float(old_cash)} if old_cash > 0 else {})
 
-            if (not isinstance(accounts, dict) or any(country not in self.tax_haven_countries for country in accounts)):
+            if (not isinstance(accounts, dict) or any(country not in self.tax_haven_set for country in accounts)):
                 raise ValueError(f"Comptes cachés invalides pour {player_id!r}")
 
             for country, balance in accounts.items():
@@ -150,9 +155,9 @@ class Government:
             player_state["offshore_accounts"] = accounts
 
             deposit_counts = player_state.get("offshore_deposit_counts", {})
-            if (not isinstance(deposit_counts, dict) or any(country not in self.tax_haven_countries for country in deposit_counts) 
+            if (not isinstance(deposit_counts, dict) or any(country not in self.tax_haven_set for country in deposit_counts) 
                 or any (isinstance(count, bool) or not isinstance(count, int) or count < 0 for count in deposit_counts.values())):
-                raise ValueError(f"Historique de dépôts cach.s invalide pour {player_id!r}")
+                raise ValueError(f"Historique de dépôts cachés invalide pour {player_id!r}")
 
             player_state["offshore_deposit_counts"] = deposit_counts
 
@@ -163,7 +168,7 @@ class Government:
             player_state["is_president"] = is_president
 
             if(not isinstance(player_state, dict) or player_state.get("country") 
-               not in self.countries or player_state.get("country") in self.tax_haven_countries):
+               not in self.country_set or player_state.get("country") in self.tax_haven_set):
                 raise ValueError(f"Pays invalide dans l'état gouvernemental pour {player_id!r}")
                 
         saved_health = state.get("fiscal_health", {})
@@ -204,9 +209,6 @@ class Government:
             self.fiscal_history[country] = (valid_values[-self.fiscal_history_limit:] 
                                             or [self.fiscal_health[country]])
 
-
-
-
         self.players = state["players"]
 
     def save_state(self):
@@ -215,7 +217,7 @@ class Government:
                        "fiscal_health": self.fiscal_health, 
                        "fiscal_history": self.fiscal_history,
                        "tax_haven_countries": self.tax_haven_countries}, 
-                       file, indent = 2, ensure_ascii = False)
+                       file, ensure_ascii = False, separators = (",", ":"))
 
     def adjust_health(self, value, minimum = 0.00, maximum = 100.0):
         return max(minimum, min(maximum, value))
@@ -223,11 +225,16 @@ class Government:
     def random_fiscal_drift(self):
         for country, health in self.fiscal_health.items():
             direction = random.choice((-1, 0 ,1))
-            amount = random.uniform(1, 10) if direction != 0 else 0.0
+            if direction != 0:
+                health = max(0.0, min(100.0, health + direction * random.uniform(1, 10)))
 
-            self.fiscal_health[country] = self.adjust_health(health + direction * amount)
+            self.fiscal_health[country] = health
 
-        self.record_fiscal_history()
+            history = self.fiscal_history.setdefault(country, [])
+            history.append(health)
+            if len(history) > self.fiscal_history_limit:
+                del history[:-self.fiscal_history_limit]
+            
 
 
     def apply_global_event_impact(self, event):
@@ -266,8 +273,6 @@ class Government:
             history.append(health)
             del history[:-self.fiscal_history_limit]
 
-        self.save_state()
-
     def apply_bribe(self, player_id, amount):
         player_state = self.players.get(player_id)
         if player_state is None:
@@ -284,42 +289,48 @@ class Government:
         if influence + influence_gain > self.max_political_influence:
             return False
 
-        risk = player_state.get("bribe_risk", 0.0)
         risk_gain = amount / self.bribe_cost_per_influence * self.bribe_risk_per_10k
 
+        if not self.adjust_risk(player_id, risk_gain):
+            return False
+
         player_state["political_influence"] = influence + influence_gain
-        player_state["bribe_risk"] = min(100.0, risk + risk_gain)
+
         self.save_state()
         return True
 
-    def advance_bribe_risk(self):
+    def advance_risk(self):
         caught_players = []
 
         for player_id, player_state in self.players.items():
-            risk = player_state.get("bribe_risk", 0.0)
+            risk = player_state.get("risk", 0.0)
             if risk <= 0:
                 continue
 
-            risk = min(100.0, risk + self.bribe_risk_growth_per_check)
-            player_state["bribe_risk"] = risk
+            if not self.adjust_risk(player_id, self.risk_growth_per_check):
+                raise ValueError(f"Risque invalide pour {player_id!r}")
+            
+            risk = player_state["risk"]
 
             if random.random() < risk / 100:
                 caught_players.append(player_id)
 
-        self.save_state()
         return caught_players
 
-    def cover_bribe_traces(self, player_id):
+    def cover_traces(self, player_id):
         player_state = self.players.get(player_id)
+
         if player_state is None:
             return False
 
-        risk = player_state.get("bribe_risk", 0.0)
-        if(isinstance(risk, bool) or not isinstance(risk, (int, float)) or not math.isfinite(risk) 
-           or risk <= 0):
+        risk = player_state.get("risk", 0.0)
+        if (isinstance(risk,bool) or not isinstance(risk, (int, float)) 
+            or not math.isfinite(risk) or not 0 < risk <= 100):
             return False
 
-        player_state["bribe_risk"] = max(0.0, risk - self.cover_traces_reduction)
+        if not self.adjust_risk(player_id, -self.cover_traces_reduction):
+            return False
+
         self.save_state()
         return True
 
@@ -350,5 +361,18 @@ class Government:
                 winner_state["is_president"] = True
                 winners[country] = winner_id
 
-        self.save_state()
         return winners
+
+    def adjust_risk(self, player_id, change):
+        player_state = self.players.get(player_id)
+        if player_state is None:
+            return False
+
+        risk = player_state.get("risk", 0.0)
+        if (isinstance(risk, bool) or not isinstance(risk, (int, float)) 
+            or not math.isfinite(risk) or not 0 <= risk <= 100 or isinstance(change, bool) 
+            or not isinstance(change, (int, float)) or not math.isfinite(change)):
+            return False
+
+        player_state["risk"] = max(0.0, min(100.0, risk + change))
+        return True

@@ -41,7 +41,8 @@ class GovernmentView(ctk.CTkFrame):
                                              wraplength=900)
         self.tax_havens_label.pack(anchor = "w", padx = 16, pady = 4)
 
-        self.offshore_country_menu = ctk.CTkComboBox(self.tax_tab, values = self.engine.government.tax_haven_countries)
+        self.offshore_country_menu = ctk.CTkComboBox(self.tax_tab, values = self.engine.government.tax_haven_countries, 
+                                                     command = lambda _: self.refresh())
         self.offshore_country_menu.pack(anchor = "w", padx = 16, pady = 4)
 
         self.offshore_balance_label = ctk.CTkLabel(self.tax_tab, text="Solde cachée : 0,00 $", 
@@ -64,9 +65,23 @@ class GovernmentView(ctk.CTkFrame):
         self.add_risk_section(self.tax_tab)
 
         self.figure, self.axis = plt.subplots(figsize = (8, 4), facecolor = "#181a20")
+        self.axis.set_facecolor("#181a20")
+        self.axis.tick_params(colors = "#eaecef")
+        for spine in self.axis.spines.values():
+            spine.set_color("#363c4e")
+        self.axis.set_ylim(0, 100)
+        self.axis.set_xlabel("Temps (1 point = 10 itérations)", color = "#eaecef")
+        self.axis.set_ylabel("Santé fiscale", color = "#eaecef")
+        self.axis.grid(True, color = "#363c4e", alpha = 0.5)
+        (self.fiscal_line,) = self.axis.plot([], [], color = "#0ecb81", linewidth = 2)
         self.canvas = FigureCanvasTkAgg(self.figure, master = self.tax_tab)
         self.canvas.get_tk_widget().pack(fill = "both", expand = True, padx = 16, 
                                          pady = (8,16))
+        self.last_plot_data = None
+        self.last_plot_country = None
+        self.last_tax_havens = None
+        self.last_is_president = None
+        self.cached_texts = {}
 
         self.influence_label = ctk.CTkLabel(
             self.politics_tab, text = "", text_color = "#eaecef", font = ("Arial", 14, "bold"))
@@ -111,6 +126,11 @@ class GovernmentView(ctk.CTkFrame):
 
         self.refresh()
 
+    def set_text_if_changed(self, key, widget, text):
+        if self.cached_texts.get(key) != text:
+            self.cached_texts[key] = text
+            widget.configure(text = text)
+
     def refresh(self):
         state = self.engine.database.get("government_state")
         if not isinstance(state, dict):
@@ -121,84 +141,99 @@ class GovernmentView(ctk.CTkFrame):
         fiscal_history = state.get("fiscal_history", {})
 
         player_state = players.get(self.engine.username, {})
+
+        if not isinstance(player_state, dict):
+            player_state = {}
+
         country = (player_state.get("country") if isinstance(player_state, dict)
                     else None)
 
         tax_havens = state.get("tax_haven_countries", [])
+
         if not isinstance(tax_havens, list):
             tax_havens = []
 
-        self.offshore_country_menu.configure(values = tax_havens)
+        havens_tuple = tuple(tax_havens)
+
+        if havens_tuple != self.last_tax_havens:
+            self.last_tax_havens = havens_tuple
+            self.offshore_country_menu.configure(values = tax_havens)
+            offshore_rate = self.engine.government.offshore_tax_rate
+            self.set_text_if_changed("tax_havens", self.tax_havens_label, f"Paradis fiscaux ({offshore_rate:.1%} par prèlevement) : {', '.join(tax_havens)}")
 
         selected_country = self.offshore_country_menu.get()
+
         if selected_country not in tax_havens:
-            self.offshore_country_menu.set(tax_havens[0] if tax_havens else "")
+            selected_country = tax_havens[0] if tax_havens else ""
+            self.offshore_country_menu.set(selected_country)
 
-        tax_rate = self.engine.government.offshore_tax_rate
-        self.tax_havens_label.configure( text = f"Paradis fiscaux ({tax_rate:.1%} par prélèvement) : {', '.join(tax_havens)}")
-
-        selected_country = self.offshore_country_menu.get()
         accounts = player_state.get("offshore_accounts", {})
-        balance = accounts.get(selected_country, 0.0)
-        self.offshore_balance_label.configure(text = f"Solde cachée -- {selected_country} : {balance:,.2f}")
+        balance = accounts.get(selected_country, 0.0) if isinstance(accounts, dict) else 0.0
+        self.set_text_if_changed("balance", self.offshore_balance_label, f"Solde cachée -- {selected_country} : {balance:,.2f}")
 
         influence = player_state.get("political_influence", 0.0)
-        self.influence_label.configure(text = f"Influence politique : {influence:.1f} / 100")
+        self.set_text_if_changed("influence", self.influence_label, f"Influence politique : {influence:.1f} / 100")
 
-        risk = player_state.get("bribe_risk", 0.0)
-        for label in self.risk_labels:
-            label.configure(text = f"Risque de détection: {risk:.1f} / 100")
+        risk = player_state.get("risk", 0.0)
+        risk_text = f"Risque de détection: {risk:.1f} / 100"
+
+        if self.cached_texts.get("risk") != risk_text:
+            self.cached_texts["risk"] = risk_text
+
+            for label in self.risk_labels:
+                label.configure(text = risk_text)
+
+        government = self.engine.government
 
         health = fiscal_health.get(country) if country else None
-        history = fiscal_history.get(country, []) if country else []
 
         if (isinstance(health, bool) or not isinstance(health, (int, float)) or not math.isfinite(health)):
-            self.country_label.configure(text = "Aucune donnée gouvernementale disponible.")
+            country_text = "Aucune donnée gouvernementale disponible."
         else:
-            government = self.engine.government
-            tax_rate = government.tax_rate_zero_health + (government.tax_rate_full_health 
-                                                          - government.tax_rate_zero_health) * (health/100)
+            tax_rate = (government.tax_rate_zero_health + (government.tax_rate_full_health - government.tax_rate_zero_health) * (health / 100.0))
+            country_text = (f"Pays : {country} --- Santé fiscale : {health:.1f} / 100 --- Taux de taxe : {tax_rate:.1%}")
 
-            self.country_label.configure(text = (f"Pays : {country} --- Santé fiscale : {health:.1f} / 100 --- Taux de taxe : {tax_rate:.1%}"))
+        self.set_text_if_changed("country", self.country_label, country_text)
 
+        history = fiscal_history.get(country, []) if country else []
         valid_history = [value for value in history if isinstance(value, (int,float)) 
                          and not isinstance(value,bool) and math.isfinite(value)]
 
-        self.axis.clear()
-        self.axis.set_facecolor("#181a20")
-        self.axis.tick_params(colors = "#eaecef")
+        plot_data = (country, tuple(valid_history))
 
-        for spine in self.axis.spines.values():
-            spine.set_color("#363c4e")
+        if plot_data != self.last_plot_data:
+            self.last_plot_data = plot_data
 
-        if valid_history:
-            self.axis.plot(range(len(valid_history)), valid_history, color = "#0ecb81", 
-                           linewidth = 2)
+            if valid_history:
+                self.fiscal_line.set_data(range(len(valid_history)), valid_history)
+            else:
+                self.fiscal_line.set_data([],[])
 
-        self.axis.set_xlim(0, max(1, len(valid_history) - 1))
-        self.axis.set_ylim(0,100)
-        self.axis.set_xlabel("Temps (1 point = 10 itérations)", color = "#eaecef")
-        self.axis.set_ylabel("Santé fiscale", color = "#eaecef")
-        self.axis.set_title(f"Évolution de la santé fiscale - {country or 'pays inconnu'}", color = "#eaecef")
-        self.axis.grid(True, color = "#363c4e", alpha = 0.5)
+            self.axis.set_xlim(0, max(1, len(valid_history) - 1))
 
-        self.canvas.draw_idle()
+            if country != self.last_plot_country:
+                self.last_plot_country = country
+                self.axis.set_title(f"Évolution de la santé fiscale - {country or 'pays inconnu'}", 
+                                    color = "#eaecef")
 
-        for label in self.risk_labels:
-            label.configure(text = f"Risque de détection : {risk:.1f} / 100")
+            self.canvas.draw_idle()
 
-        is_president = (player_state.get("is_president", False) if isinstance(player_state, dict) else False)
-
+        is_president = bool(player_state.get("is_president", False))
         if is_president:
-            self.election_label.configure(text = f"Président de {country}")
-            self.non_president_panel.pack_forget()
-            self.president_panel.pack(fill = "x", padx = 16, pady = 8)
+            self.set_text_if_changed("election", self.election_label, f"Président de {country}")
         else:
-            interval = self.engine.government.election_interval
+            interval = government.election_interval
             remaining = interval - (self.engine.iteration % interval)
-            self.election_label.configure(text = f"Pas président -- prochaine élection dans {remaining} ticks")
-            self.president_panel.pack_forget()
-            self.non_president_panel.pack(fill = "x", padx = 16, pady = 8)
+            self.set_text_if_changed("election", self.election_label, f"Pas président -- prochaine élection dans {remaining} ticks")
+
+        if is_president != self.last_is_president:
+            self.last_is_president = is_president
+            if is_president:
+                self.non_president_panel.pack_forget()
+                self.president_panel.pack(fill = "x", padx = 16, pady = 8)
+            else:
+                self.president_panel.pack_forget()
+                self.non_president_panel.pack(fill = "x", padx = 16, pady = 8)
 
     def submit_bribe(self):
         try:

@@ -133,6 +133,7 @@ class BankView(ctk.CTkFrame):
         self.bank_chart_canvas.get_tk_widget().pack(fill="both", expand=True, padx=8, pady=(0, 8))
 
         self.refresh_job = None
+        self._last_bank_plot_data = None
 
         self.refresh_bank()
 
@@ -209,20 +210,27 @@ class BankView(ctk.CTkFrame):
             and math.isfinite(float(value))
             and float(value) > 0
         ][-240:]
-        self.bank_chart_axis.clear()
-        self.bank_chart_axis.set_facecolor("#181a20")
-        self.bank_chart_axis.tick_params(colors="#848e9c", labelsize=8)
-        for spine in self.bank_chart_axis.spines.values():
-            spine.set_visible(False)
 
-        if history:
-            chart_color = "#0ecb81" if self.engine.bank.stock_change_percent >= 0 else "#f6465d"
-            self.bank_chart_axis.plot(history, color=chart_color, linewidth=1.8)
-            self.bank_chart_axis.set_ylim(
-                max(0.01, min(history) * 0.98),
-                max(history) * 1.02,
-            )
-        self.bank_chart_canvas.draw_idle()
+        plot_data = (tuple(history), self.engine.bank.stock_change_percent >= 0)
+
+        if plot_data != self.last_bank_plot_data:
+            self._last_bank_plot_data = plot_data
+
+            self.bank_chart_axis.clear()
+            self.bank_chart_axis.set_facecolor("#181a20")
+            self.bank_chart_axis.tick_params(colors="#848e9c", labelsize=8)
+
+            for spine in self.bank_chart_axis.spines.values():
+                spine.set_visible(False)
+
+            if history:
+                chart_color = "#0ecb81" if self.engine.bank.stock_change_percent >= 0 else "#f6465d"
+                self.bank_chart_axis.plot(history, color=chart_color, linewidth=1.8)
+                self.bank_chart_axis.set_ylim(
+                    max(0.01, min(history) * 0.98),
+                    max(history) * 1.02,
+                )
+            self.bank_chart_canvas.draw_idle()
 
 
         self.refresh_job = self.after(1000, self.refresh_bank)
