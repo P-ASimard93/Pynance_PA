@@ -120,8 +120,11 @@ class GovernmentView(ctk.CTkFrame):
         ctk.CTkLabel(self.president_panel, text = "Actions de corruption -- président", 
                      text_color = "#eaecef").pack(anchor = "w", padx = 12, pady = (12, 4))
 
+        ctk.CTkButton(self.president_panel, text = "Imprimer de l'argent portant ton visage (+150 000$, -15 santé) -- 40 influence", 
+                      command = self.print_presidential_money).pack(anchor = "w", padx = 12, pady = 4)
+
         ctk.CTkButton(self.president_panel, text = "Faire grimper la valeur de la banque de 10% -- 35 influence", 
-                      command = self.boost_bank_value).pack(anchor = "w", padx = 12, pady = 4)
+                              command = self.boost_bank_value).pack(anchor = "w", padx = 12, pady = 4)
 
         self.president_action_status = ctk.CTkLabel(self.president_panel, 
                                                     text = "", text_color = "#848e9c")
@@ -339,6 +342,17 @@ class GovernmentView(ctk.CTkFrame):
             self.president_action_status.configure(text = "Action refusée : il faut être président et avoir 35 points d'influence.")
         elif self.engine.hosting:
             self.president_action_status.configure(text = "La valeur de la banque a augmenté de 10%.")
+            self.refresh()
+        else:
+            self.president_action_status.configure(text = "Demande envoyée à l'hôte.")
+
+    def print_presidential_money(self):
+        accepted = self.engine.request_bank_action("presidential_money_printer")
+
+        if not accepted:
+            self.president_action_status.configure(text = "Action refusée: il faut être président et avoir 40 points d'influence")
+        elif self.engine.hosting:
+            self.president_action_status.configure(text = "Billets imprimés! +150 000$, mais la santé fiscale du pays chute de 15 points.")
             self.refresh()
         else:
             self.president_action_status.configure(text = "Demande envoyée à l'hôte.")

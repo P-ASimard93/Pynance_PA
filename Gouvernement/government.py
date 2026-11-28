@@ -26,6 +26,10 @@ class Government:
     credit_bribe_cost = 25000.0
     credit_bribe_gain = 15
     credit_bribe_risk = 8.0
+    money_printer_influence_cost = 40.0
+    money_printer_payout = 150000.0
+    money_printer_health_penalty = 15.0
+    money_printer_risk = 12.0
 
     def __init__(self, reset_state = True):
         self.data_directory = Path(__file__).resolve().parent
@@ -378,4 +382,33 @@ class Government:
             return False
 
         player_state["risk"] = max(0.0, min(100.0, risk + change))
+        return True
+
+    def apply_presidential_money_printer(self, player_id):
+        player_state = self.players.get(player_id)
+        if player_state is None or not player_state.get("is_president", False):
+            return False
+
+        influence = player_state.get("political_influence")
+        if (isinstance(influence, bool) or not isinstance(influence, (int, float)) or not math.isfinite(influence) 
+            or influence < self.money_printer_influence_cost):
+            return False
+
+        country = player_state.get("country")
+        if country not in self.fiscal_health:
+            return False
+
+        if not self.adjust_risk(player_id, self.money_printer_risk):
+            return False
+
+        player_state["political_influence"] = influence - self.money_printer_influence_cost
+        new_health = self.adjust_health(self.fiscal_health[country] - self.money_printer_health_penalty)
+        self.fiscal_health[country] = new_health
+
+        history = self.fiscal_history.setdefault(country, [])
+        history.append(new_health)
+        if len(history) > self.fiscal_history_limit:
+            del history[:-self.fiscal_history_limit]
+
+        self.save_state()
         return True

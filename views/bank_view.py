@@ -133,7 +133,7 @@ class BankView(ctk.CTkFrame):
         self.bank_chart_canvas.get_tk_widget().pack(fill="both", expand=True, padx=8, pady=(0, 8))
 
         self.refresh_job = None
-        self._last_bank_plot_data = None
+        self.last_bank_plot_data = None
 
         self.refresh_bank()
 
@@ -214,7 +214,7 @@ class BankView(ctk.CTkFrame):
         plot_data = (tuple(history), self.engine.bank.stock_change_percent >= 0)
 
         if plot_data != self.last_bank_plot_data:
-            self._last_bank_plot_data = plot_data
+            self.last_bank_plot_data = plot_data
 
             self.bank_chart_axis.clear()
             self.bank_chart_axis.set_facecolor("#181a20")

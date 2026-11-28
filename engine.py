@@ -152,7 +152,8 @@ class Engine:
                                               "deposit_offshore",
                                               "withdraw_offshore",
                                               "presidential_bank_boost",
-                                              "bribe_credit"):
+                                              "bribe_credit",
+                                              "presidential_money_printer"):
             return False
 
         self.bank.add_player(username)
@@ -324,6 +325,16 @@ class Engine:
             self.government.save_state()
             self.sync_government_state()
             self.sync_bank_state()
+            return True
+
+        elif action == "presidential_money_printer":
+
+            if not self.government.apply_presidential_money_printer(username):
+                return False
+
+            self.database.setPath(cash_path, current_cash + self.government.money_printer_payout)
+
+            self.sync_government_state()
             return True
 
         self.sync_bank_state()
