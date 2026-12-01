@@ -1,0 +1,125 @@
+{
+ "version": "auto-py-to-exe-configuration_v1",
+ "pyinstallerOptions": [
+  {
+   "optionDest": "noconfirm",
+   "value": true
+  },
+  {
+   "optionDest": "filenames",
+   "value": "C:/Users/Pierre-Alexandre/Pynance_PA/Pynance_PA/main.py"
+  },
+  {
+   "optionDest": "onefile",
+   "value": true
+  },
+  {
+   "optionDest": "console",
+   "value": false
+  },
+  {
+   "optionDest": "icon_file",
+   "value": "C:/Users/Caleb/Documents/GitHub/ProjectProgDevApp/Assets/snake.ico"
+  },
+  {
+   "optionDest": "clean_build",
+   "value": false
+  },
+  {
+   "optionDest": "strip",
+   "value": false
+  },
+  {
+   "optionDest": "noupx",
+   "value": false
+  },
+  {
+   "optionDest": "disable_windowed_traceback",
+   "value": false
+  },
+  {
+   "optionDest": "uac_admin",
+   "value": false
+  },
+  {
+   "optionDest": "uac_uiaccess",
+   "value": false
+  },
+  {
+   "optionDest": "argv_emulation",
+   "value": false
+  },
+  {
+   "optionDest": "bootloader_ignore_signals",
+   "value": false
+  },
+  {
+   "optionDest": "hiddenimports",
+   "value": "requests"
+  },
+  {
+   "optionDest": "hiddenimports",
+   "value": "aiortc"
+  },
+  {
+   "optionDest": "hiddenimports",
+   "value": "websockets"
+  },
+  {
+   "optionDest": "hiddenimports",
+   "value": "pandas"
+  },
+  {
+   "optionDest": "hiddenimports",
+   "value": "matplotlib"
+  },
+  {
+   "optionDest": "hiddenimports",
+   "value": "customtkinter"
+  },
+  {
+   "optionDest": "hiddenimports",
+   "value": "numpy"
+  },
+  {
+   "optionDest": "datas",
+   "value": "C:/Users/Pierre-Alexandre/Pynance_PA/Pynance_PA/Assets;Assets/"
+  },
+  {
+   "optionDest": "datas",
+   "value": "C:/Users/Pierre-Alexandre/Pynance_PA/Pynance_PA/Bank;Bank/"
+  },
+  {
+   "optionDest": "datas",
+   "value": "C:/Users/Pierre-Alexandre/Pynance_PA/Pynance_PA/Database_Testing;Database_Testing/"
+  },
+  {
+   "optionDest": "datas",
+   "value": "C:/Users/Pierre-Alexandre/Pynance_PA/Pynance_PA/Gouvernement;Gouvernement/"
+  },
+  {
+   "optionDest": "datas",
+   "value": "C:/Users/Pierre-Alexandre/Pynance_PA/Pynance_PA/market;market/"
+  },
+  {
+   "optionDest": "datas",
+   "value": "C:/Users/Pierre-Alexandre/Pynance_PA/Pynance_PA/output;output/"
+  },
+  {
+   "optionDest": "datas",
+   "value": "C:/Users/Pierre-Alexandre/Pynance_PA/Pynance_PA/random_events;random_events/"
+  },
+  {
+   "optionDest": "datas",
+   "value": "C:/Users/Pierre-Alexandre/Pynance_PA/Pynance_PA/Users;Users/"
+  },
+  {
+   "optionDest": "datas",
+   "value": "C:/Users/Pierre-Alexandre/Pynance_PA/Pynance_PA/views;views/"
+  }
+ ],
+ "nonPyinstallerOptions": {
+  "increaseRecursionLimit": true,
+  "manualArguments": ""
+ }
+}

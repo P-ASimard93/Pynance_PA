@@ -5,6 +5,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 import numpy as np
 
 class GovernmentView(ctk.CTkFrame):
+    # construit l'interface
     def __init__(self, master, controller, engine):
         super().__init__(master, fg_color = "#0b0e11")
         self.controller = controller
@@ -146,11 +147,14 @@ class GovernmentView(ctk.CTkFrame):
 
         self.refresh()
 
+    # modifie le texte d'un widget seulement si son contenu a changé
     def set_text_if_changed(self, key, widget, text):
         if self.cached_texts.get(key) != text:
             self.cached_texts[key] = text
             widget.configure(text = text)
 
+    # actualise les statistiques, les informations du joueur ainsi que
+    # le graphique
     def refresh(self):
         state = self.engine.database.get("government_state")
         if not isinstance(state, dict):
@@ -160,6 +164,8 @@ class GovernmentView(ctk.CTkFrame):
         fiscal_health = state.get("fiscal_health", {})
         fiscal_history = state.get("fiscal_history", {})
 
+        # ignore les valeurs invalides ainsi que les booléens avant de calculer
+        # les stats Numpy
         fiscal_values = [value for value in fiscal_health.values() if isinstance(value, (int, float)) and not isinstance(value, bool) 
                          and math.isfinite(value)]
 
@@ -180,6 +186,7 @@ class GovernmentView(ctk.CTkFrame):
         country = (player_state.get("country") if isinstance(player_state, dict)
                     else None)
 
+        # le client détecte la réussite lorsque le pays reçu par synchronisation change
         if (self.pending_immigration_from is not None and country is not None and country != self.pending_immigration_from):
             self.immigrate_status.configure(text = f"Immigration réussie: {self.pending_immigration_from} -> {country}")
             self.pending_immigration_from = None
@@ -271,6 +278,7 @@ class GovernmentView(ctk.CTkFrame):
                 self.president_panel.pack_forget()
                 self.non_president_panel.pack(fill = "x", padx = 16, pady = 8)
 
+    # valide le nombre de pots-de-vin et en fait la demande au moteur logique
     def submit_bribe(self):
         try:
             count = int(self.bribe_entry.get())
@@ -295,6 +303,8 @@ class GovernmentView(ctk.CTkFrame):
         else:
             self.bribe_status.configure(text = "Demande envoyée à l'hôte.")
 
+    # demande au moteur logique d'exécuter l'action de corruption de cote 
+    # de crédit
     def submit_credit_bribe(self):
         accepted = self.engine.request_bank_action("bribe_credit")
 
@@ -308,6 +318,8 @@ class GovernmentView(ctk.CTkFrame):
         else:
             self.bribe_status.configure(text = "Demande envoyée à l'hôte")
 
+    # demande au moteur logique la réduction du facteur de risque et affiche
+    # le résultat
     def cover_traces(self):
         accepted = self.engine.request_bank_action("cover_traces")
 
@@ -322,6 +334,8 @@ class GovernmentView(ctk.CTkFrame):
         for label in self.risk_status_labels:
             label.configure(text = message)
 
+    # valide un dépôt / un retrait d'argent dans un paradis fiscal et en fait
+    # la demande au moteur logique
     def transfer_offshore(self, action):
         try:
             amount = float(self.offshore_entry.get())
@@ -350,6 +364,8 @@ class GovernmentView(ctk.CTkFrame):
         else:
             self.offshore_status.configure(text = "Demande envoyée à l'hôte")
 
+    # ajoute à l'interface le bouton de couverture risque ainsi que les informations
+    # sur le risque
     def add_risk_section(self, parent):
         panel = ctk.CTkFrame(parent, fg_color = "#181a20", corner_radius = 8)
         panel.pack(fill = "x", padx = 16, pady = 8)
@@ -365,6 +381,8 @@ class GovernmentView(ctk.CTkFrame):
         status_label.pack(anchor = "w", padx = 12, pady = (4, 8))
         self.risk_status_labels.append(status_label)
 
+    # demande au moteur logique d'exécuter l'action présidentielle qui augmente
+    # la valeur de la banque
     def boost_bank_value(self):
         accepted = self.engine.request_bank_action("presidential_bank_boost")
 
@@ -376,6 +394,7 @@ class GovernmentView(ctk.CTkFrame):
         else:
             self.president_action_status.configure(text = "Demande envoyée à l'hôte.")
 
+    # demande au moteur logique d'imprimer de l'argent (action présidentielle)
     def print_presidential_money(self):
         accepted = self.engine.request_bank_action("presidential_money_printer")
 
@@ -387,6 +406,8 @@ class GovernmentView(ctk.CTkFrame):
         else:
             self.president_action_status.configure(text = "Demande envoyée à l'hôte.")
 
+    # demande au moteur logique d'effectuer l'action d'immigration et affiche
+    # la confirmation une fois que le changement de pays est confirmé 
     def immigrate(self):
         previous_country = self.last_plot_country
         accepted = self.engine.request_bank_action("immigrate")

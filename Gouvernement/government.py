@@ -31,6 +31,7 @@ class Government:
     money_printer_health_penalty = 15.0
     money_printer_risk = 12.0
 
+    # initialise les données des pays, la santé fiscale et les comptes du gouvernement
     def __init__(self, reset_state = True):
         self.data_directory = Path(__file__).resolve().parent
         self.country_file = (self.data_directory.parent / "random_events" / "country-list.csv")
@@ -73,6 +74,7 @@ class Government:
             if not reset_state and self.state_file.exists():
                 self.load_state()
 
+    # crée les données gouvernementales d'un joueur qui n'est pas encore enregistré.
     def add_player(self, player_id, save = True):
         if player_id in self.players:
             return
@@ -88,6 +90,7 @@ class Government:
         if save:
             self.save_state()
 
+    # calcule le taux d'imposition du pays d'après sa santé fiscale
     def get_tax_rate(self,country):
         if country not in self.fiscal_health:
             raise KeyError(f"Pays inconnu: {country!r}")
@@ -95,7 +98,8 @@ class Government:
         health_ratio = self.fiscal_health[country] / 100
         return (self.tax_rate_zero_health + (self.tax_rate_full_health - self.tax_rate_zero_health) 
                 * health_ratio)
-
+    
+    # charge le "government_state" sauvegardé et valide les données sauvegardées 
     def load_state(self):
         with self.state_file.open("r", encoding = "utf-8") as file:
             state = json.load(file)
@@ -142,14 +146,7 @@ class Government:
 
             player_state["risk"] = float(risk)
 
-            accounts = player_state.get("offshore_accounts")
-            if accounts is None:
-                old_cash = player_state.get("offshore_cash", 0.0)
-                if (isinstance(old_cash, bool) or not isinstance(old_cash, (int, float)) 
-                    or not math.isfinite(old_cash) or old_cash < 0):
-                    raise ValueError(f"Solde cachée invalide pour {player_id!r}")
-
-                accounts = ({self.tax_haven_countries[0]: float(old_cash)} if old_cash > 0 else {})
+            accounts = player_state.get("offshore_accounts", {})
 
             if (not isinstance(accounts, dict) or any(country not in self.tax_haven_set for country in accounts)):
                 raise ValueError(f"Comptes cachés invalides pour {player_id!r}")
@@ -218,6 +215,8 @@ class Government:
 
         self.players = state["players"]
 
+    # enregistre les joueurs, la santé, l'historique de santé fiscale ainsi
+    # que les paradis fiscaux dans "government_state"
     def save_state(self):
         with self.state_file.open("w", encoding = "utf-8") as file:
             json.dump({"players": self.players, 
@@ -226,9 +225,12 @@ class Government:
                        "tax_haven_countries": self.tax_haven_countries}, 
                        file, ensure_ascii = False, separators = (",", ":"))
 
+    # limite la valeur de santé aux bornes définies
     def adjust_health(self, value, minimum = 0.00, maximum = 100.0):
         return max(minimum, min(maximum, value))
 
+    # fait varier la santé fiscale d'un pays d'une valeur aléatoire 
+    # située dans une limite et met son historique à jour
     def random_fiscal_drift(self):
         for country, health in self.fiscal_health.items():
             direction = random.choice((-1, 0 ,1))
@@ -241,9 +243,8 @@ class Government:
             history.append(health)
             if len(history) > self.fiscal_history_limit:
                 del history[:-self.fiscal_history_limit]
-            
 
-
+    # applique l'impact d'un événement global aux pays / à la région concernée
     def apply_global_event_impact(self, event):
         if not event or event.get("scope") != "global":
             return
@@ -267,6 +268,7 @@ class Government:
         else: 
             affected_countries = []
 
+        # convertit l'impact de l'événement en santé fiscale
         fiscal_change = impact * 12.0
 
         for affected_country in set(affected_countries):
@@ -274,12 +276,16 @@ class Government:
 
         self.record_fiscal_history()
 
+    # ajoute la santé fiscale actuelle de chaque pays à son historique 
+    # tout en appliquant une limite d'historique
     def record_fiscal_history(self):
         for country, health in self.fiscal_health.items():
             history = self.fiscal_history.setdefault(country, [])
             history.append(health)
             del history[:-self.fiscal_history_limit]
 
+    # transforme un montant de pot-de-vin en influence politique et change
+    # adéquatement le facteur de risque
     def apply_bribe(self, player_id, amount):
         player_state = self.players.get(player_id)
         if player_state is None:
@@ -296,6 +302,7 @@ class Government:
         if influence + influence_gain > self.max_political_influence:
             return False
 
+        # le risque augmente proportionnellement avec points d'influence obtenus
         risk_gain = amount / self.bribe_cost_per_influence * self.bribe_risk_per_10k
 
         if not self.adjust_risk(player_id, risk_gain):
@@ -306,6 +313,7 @@ class Government:
         self.save_state()
         return True
 
+    # augmente le risque des joueurs et détermine lesquels sont détectés.
     def advance_risk(self):
         caught_players = []
 
@@ -319,11 +327,13 @@ class Government:
             
             risk = player_state["risk"]
 
+            # le risque actuel est une probabilité de se faire prendre.
             if random.random() < risk / 100:
                 caught_players.append(player_id)
 
         return caught_players
 
+    # réduit le facteur de risque du joueur et sauvegarde l'état
     def cover_traces(self, player_id):
         player_state = self.players.get(player_id)
 
@@ -341,6 +351,8 @@ class Government:
         self.save_state()
         return True
 
+    # organise les élections dans chaque pays et vérifie qui est président
+    # dépendamment de l'influence politique
     def run_elections(self):
         for player_state in self.players.values():
             player_state["is_president"] = False
@@ -359,17 +371,24 @@ class Government:
             if highest_influence <= 50:
                 continue
 
+            # seul le joueur qui a le plus d'influence politique peut gagner les
+            # élections. S'il y a une égalité, alors le gagnant va être déterminé
+            # aléatoirement 
             finalists = [(player_id, player_state) for player_id, player_state 
                          in candidates if player_state["political_influence"] == highest_influence]
 
             winner_id, winner_state = random.choice(finalists)
 
+            # avoir le plus d'influence ne donne pas une victoire garantie.
+            # son influence détermine ses chances d'être élu.
             if random.random() < highest_influence / 100:
                 winner_state["is_president"] = True
                 winners[country] = winner_id
 
         return winners
 
+    # modifie le facteur de risque d'un joueur tout en le conservant entre 0
+    # et 100
     def adjust_risk(self, player_id, change):
         player_state = self.players.get(player_id)
         if player_state is None:
@@ -384,6 +403,7 @@ class Government:
         player_state["risk"] = max(0.0, min(100.0, risk + change))
         return True
 
+    # permet à un président d'imprimer de l'argent en diminuant l'influence politique et la santé fiscale
     def apply_presidential_money_printer(self, player_id):
         player_state = self.players.get(player_id)
         if player_state is None or not player_state.get("is_president", False):
@@ -413,6 +433,8 @@ class Government:
         self.save_state()
         return True
 
+    # déplace le joueur vers un pays qui n'est pas un paradis fiscal et qui
+    # a une meilleure santé fiscale que celui du joueur
     def immigrate(self, player_id):
         player_state = self.players.get(player_id)
         if player_state is None:
