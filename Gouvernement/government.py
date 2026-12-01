@@ -412,3 +412,25 @@ class Government:
 
         self.save_state()
         return True
+
+    def immigrate(self, player_id):
+        player_state = self.players.get(player_id)
+        if player_state is None:
+            return None
+
+        current_country = player_state.get("country")
+        if current_country not in self.fiscal_health:
+            return None
+
+        current_health = self.fiscal_health[current_country]
+        eligible_countries = [country for country in self.countries if country != current_country and country not in self.tax_haven_set 
+                              and self.fiscal_health[country] > current_health]
+        if not eligible_countries:
+            return None
+
+        new_country = random.choice(eligible_countries)
+        player_state["country"] = new_country
+        player_state["is_president"] = False
+        player_state["political_influence"] = 0.0
+        self.save_state()
+        return new_country

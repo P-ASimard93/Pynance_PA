@@ -2,6 +2,7 @@ import math
 import customtkinter as ctk
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+import numpy as np
 
 class GovernmentView(ctk.CTkFrame):
     def __init__(self, master, controller, engine):
@@ -36,6 +37,19 @@ class GovernmentView(ctk.CTkFrame):
         self.country_label = ctk.CTkLabel( self.tax_tab, text = "", text_color = "#eaecef", 
                                           font = ("Arial", 16, "bold"))
         self.country_label.pack(anchor = "w", padx = 16, pady = (12, 8))
+
+        self.fiscal_stats_label = ctk.CTkLabel(self.tax_tab, text = "", text_color = "#848e9c", justify = "left")
+        self.fiscal_stats_label.pack(anchor = "w", padx = 16, pady = (0, 8))
+
+        immigration_row = ctk.CTkFrame(self.tax_tab, fg_color = "transparent")
+        immigration_row.pack(anchor = "w", padx = 16, pady = (0, 8))
+
+        ctk.CTkButton(immigration_row, text = "Immigrer dans un pays plus prospère", command = self.immigrate).pack(side = "left", padx = (0, 10))
+
+        self.immigrate_status = ctk.CTkLabel(immigration_row, text = "", text_color = "#848e9c")
+        self.immigrate_status.pack(side = "left")
+
+        self.pending_immigration_from = None
 
         self.tax_havens_label = ctk.CTkLabel(self.tax_tab, text="", text_color="#848e9c", 
                                              wraplength=900)
@@ -146,6 +160,18 @@ class GovernmentView(ctk.CTkFrame):
         fiscal_health = state.get("fiscal_health", {})
         fiscal_history = state.get("fiscal_history", {})
 
+        fiscal_values = [value for value in fiscal_health.values() if isinstance(value, (int, float)) and not isinstance(value, bool) 
+                         and math.isfinite(value)]
+
+        if fiscal_values:
+            values = np.asarray(fiscal_values, dtype = float)
+
+            stats_text = (f"Tous les pays - moyenne: {np.mean(values):.1f} / 100 | médiane: {np.median(values):.1f} | écart-type: {np.std(values):.1f} | min: {np.min(values):.1f} | max: {np.max(values):.1f}")
+        else:
+            stats_text = "Statistiques fiscales indisponibles."
+
+        self.set_text_if_changed("fiscal_stats", self.fiscal_stats_label, stats_text)
+
         player_state = players.get(self.engine.username, {})
 
         if not isinstance(player_state, dict):
@@ -153,6 +179,10 @@ class GovernmentView(ctk.CTkFrame):
 
         country = (player_state.get("country") if isinstance(player_state, dict)
                     else None)
+
+        if (self.pending_immigration is not None and country is not None and country != self.pending_immigration_from):
+            self.immigrate_status.configure(text = f"Immigration réussie: {self.pending_immigration_from} -> {country}")
+            self.pending_immigration_from = None
 
         tax_havens = state.get("tax_haven_countries", [])
 
@@ -356,3 +386,22 @@ class GovernmentView(ctk.CTkFrame):
             self.refresh()
         else:
             self.president_action_status.configure(text = "Demande envoyée à l'hôte.")
+
+    def immigrate(self):
+        previous_country = self.last_plot_country
+        accepted = self.engine.request_bank_action("immigrate")
+
+        if not accepted:
+            self.immigrate_status.configure(text = "Immigration impossible: aucun pays éligible n'a une meilleure santé fiscale.")
+            return
+
+        if self.engine.hosting:
+            self.refresh()
+            new_country = self.last_plot_country or "un nouveau pays"
+            if previous_country and new_country != previous_country:
+                self.immigrate_status.configure(text = f"Immigration réussie : {previous_country} -> {new_country}")
+            else:
+                self.immigrate_status.configure(text = f"Immigration réussie vers {new_country}")
+        else:
+            self.pending_immigration_from = previous_country
+            self.immigrate_status.configure(text = "Demande d'immigration envoyée à l'hôte")

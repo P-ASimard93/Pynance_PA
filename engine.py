@@ -153,7 +153,8 @@ class Engine:
                                               "withdraw_offshore",
                                               "presidential_bank_boost",
                                               "bribe_credit",
-                                              "presidential_money_printer"):
+                                              "presidential_money_printer",
+                                              "immigrate"):
             return False
 
         self.bank.add_player(username)
@@ -337,6 +338,14 @@ class Engine:
             self.sync_government_state()
             return True
 
+        elif action == "immigrate":
+            new_country = self.government.immigrate(username)
+            if not new_country:
+                return False
+
+            self.sync_government_state()
+            return True
+
         self.sync_bank_state()
         return True
 
@@ -373,9 +382,7 @@ class Engine:
         active_countries = {player_state["country"] for player_state in self.government.players.values() 
                             if isinstance(player_state, dict) and player_state.get("country")}
         self.database.set("government_state", {"players": self.government.players, 
-                                               "fiscal_health": {country: self.government.fiscal_health[country] 
-                                                                 for country in active_countries 
-                                                                 if country in self.government.fiscal_health},
+                                               "fiscal_health": dict(self.government.fiscal_health),
                                                "fiscal_history": {country: list(self.government.fiscal_history[country]) 
                                                                   for country in active_countries 
                                                                   if country in self.government.fiscal_history},
