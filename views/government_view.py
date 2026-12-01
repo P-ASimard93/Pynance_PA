@@ -122,7 +122,7 @@ class GovernmentView(ctk.CTkFrame):
         ctk.CTkButton(self.non_president_panel, text = "Payer un pot-de-vin", 
                       command = self.submit_bribe).pack(anchor = "w", padx = 12, pady = 4)
 
-        ctk.CTkButton(self.non_president_panel, text = "Soudoyer le stagiaire du crédit (+15 crédit) -- 25 000$", 
+        ctk.CTkButton(self.non_president_panel, text = "Soudoyer le stagiaire de le banque (+15 crédit) -- 25 000$", 
                       command = self.submit_credit_bribe).pack(anchor = "w", padx = 12, pady = 4)
 
         self.bribe_status = ctk.CTkLabel(self.non_president_panel, text = "", 
@@ -180,7 +180,7 @@ class GovernmentView(ctk.CTkFrame):
         country = (player_state.get("country") if isinstance(player_state, dict)
                     else None)
 
-        if (self.pending_immigration is not None and country is not None and country != self.pending_immigration_from):
+        if (self.pending_immigration_from is not None and country is not None and country != self.pending_immigration_from):
             self.immigrate_status.configure(text = f"Immigration réussie: {self.pending_immigration_from} -> {country}")
             self.pending_immigration_from = None
 
